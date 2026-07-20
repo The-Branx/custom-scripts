@@ -111,15 +111,63 @@ function initSplitHeadings() {
    Preloader → hero intro
    ============================================================ */
 
+// Fallback reveal for any page that has neither the homepage preloader nor its
+// own .pt curtain — e.g. the style guide, or a page the client creates later.
+// Injects a standard curtain (inline styles, so no CSS dependency), plays the
+// same wipe as the sub-page reveal, and always clears `is-loading` so scrolling
+// is never left locked. Mark is served from the public custom-scripts CDN.
+const REVEAL_MARK = 'https://cdn.jsdelivr.net/gh/The-Branx/custom-scripts@v2/assets/footer-mark.svg';
+function initGlobalReveal() {
+  const clear = () => {
+    document.documentElement.classList.remove('is-loading');
+    signalRevealed();
+  };
+  if (prefersReduced || !window.gsap) { clear(); return; }
+
+  const pt = document.createElement('div');
+  pt.className = 'pt';
+  pt.setAttribute('aria-hidden', 'true');
+  Object.assign(pt.style, {
+    position: 'fixed', inset: '0', zIndex: '998',
+    display: 'grid', placeItems: 'center',
+    background: 'var(--ink, #141517)',
+    clipPath: 'inset(0% 0% 0% 0%)', willChange: 'clip-path'
+  });
+  const mark = document.createElement('span');
+  mark.className = 'pt_mark';
+  mark.innerHTML = '<img src="' + REVEAL_MARK + '" alt="" width="56" height="55" style="width:3.5rem;height:auto">';
+  pt.appendChild(mark);
+  document.body.appendChild(pt);
+
+  let done = false;
+  const reveal = () => {
+    if (done) return;
+    done = true;
+    clear();
+    gsap.timeline({ onComplete: () => pt.remove() })
+      .to(mark, { autoAlpha: 0, scale: 0.7, duration: 0.4, ease: 'power2.in' }, 0)
+      .to(pt, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.9, ease: 'power4.inOut' }, 0.1);
+  };
+
+  if (document.readyState === 'complete') requestAnimationFrame(reveal);
+  else window.addEventListener('load', () => requestAnimationFrame(reveal), { once: true });
+  setTimeout(reveal, 1800);   // failsafe
+}
+
 function initPreloader() {
   const pre   = $('.preloader');
   const veil  = $('.loadveil');
   const count = $('.preloader_count');
   const mark  = $('.preloader_mark');
 
-  // the counter preloader is homepage-only; sub-pages (no .preloader markup)
-  // handle their own reveal via a page-transition curtain (see service.js)
-  if (!pre) return;
+  // the counter preloader is homepage-only; sub-pages reveal via a .pt curtain
+  // that their page script animates (see service.js). A page with NO preloader
+  // and NO curtain — the style guide, or any page the client creates later —
+  // has nothing to reveal it, so inject a standard curtain and play it here.
+  if (!pre) {
+    if (!$('.pt')) initGlobalReveal();
+    return;
+  }
 
   if (prefersReduced) {
     document.documentElement.classList.remove('is-loading');
