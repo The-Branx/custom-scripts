@@ -67,13 +67,30 @@
   }
 
   let fontsReady = false, pageRevealed = false, started = false;
-  // Fires once — only when the page is revealed AND fonts have settled: plays the
-  // hero intro and builds the scroll-triggered scenes (see initScrollScenes).
+  // Fires once — only when the page is revealed AND fonts have settled: builds
+  // the scroll scenes and plays the hero intro once the curtain has lifted.
   function maybeStart() {
     if (started || !fontsReady || !pageRevealed) return;
     started = true;
-    playHeroIntro();
     initScrollScenes();
+    playIntroWhenUncovered();
+  }
+
+  // main.js reveals the page behind a curtain it injects (a body-level .pt) and
+  // uncovers the hero LAST — so firing the intro on the reveal *signal* runs it
+  // out of sight behind the curtain. Wait until that curtain is actually removed
+  // from the DOM, so the entrance is fully seen. Pages that ship their own .pt
+  // animate it via initPageTransition (no body-level curtain) → play at once.
+  function playIntroWhenUncovered() {
+    let fired = false;
+    const go = () => { if (fired) return; fired = true; playHeroIntro(); };
+    const curtain = document.querySelector('body > .pt');
+    if (reduced || !window.gsap || !curtain) { go(); return; }
+    const obs = new MutationObserver(() => {
+      if (!document.body.contains(curtain)) { obs.disconnect(); go(); }
+    });
+    obs.observe(document.body, { childList: true });
+    gsap.delayedCall(1.6, () => { obs.disconnect(); go(); });   // failsafe
   }
 
   function playHeroIntro() {
