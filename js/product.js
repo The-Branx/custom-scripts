@@ -79,29 +79,14 @@
 
   let fontsReady = false, pageRevealed = false, started = false;
   // Fires once — only when the page is revealed AND fonts have settled: builds
-  // the scroll scenes and plays the hero intro once the curtain has lifted.
+  // the scroll scenes and plays the hero intro. The intro is held ~0.5s so it
+  // plays as the reveal curtain lifts (the original/service-page timing).
   function maybeStart() {
     if (started || !fontsReady || !pageRevealed) return;
     started = true;
     initScrollScenes();
-    playIntroWhenUncovered();
-  }
-
-  // main.js reveals the page behind a curtain it injects (a body-level .pt) and
-  // uncovers the hero LAST — so firing the intro on the reveal *signal* runs it
-  // out of sight behind the curtain. Wait until that curtain is actually removed
-  // from the DOM, so the entrance is fully seen. Pages that ship their own .pt
-  // animate it via initPageTransition (no body-level curtain) → play at once.
-  function playIntroWhenUncovered() {
-    let fired = false;
-    const go = () => { if (fired) return; fired = true; playHeroIntro(); };
-    const curtain = document.querySelector('body > .pt');
-    if (reduced || !window.gsap || !curtain) { go(); return; }
-    const obs = new MutationObserver(() => {
-      if (!document.body.contains(curtain)) { obs.disconnect(); go(); }
-    });
-    obs.observe(document.body, { childList: true });
-    gsap.delayedCall(1.6, () => { obs.disconnect(); go(); });   // failsafe
+    if (window.gsap && !reduced) gsap.delayedCall(0.5, playHeroIntro);
+    else playHeroIntro();
   }
 
   function playHeroIntro() {
@@ -153,7 +138,7 @@
       gsap.timeline({ onComplete: () => { pt.style.display = 'none'; } })
         .to(mark, { autoAlpha: 0, scale: 0.7, duration: 0.4, ease: 'power2.in' }, 0)
         .to(pt, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.9, ease: 'power4.inOut' }, 0.1)
-        .add(maybeStart, 0.5);
+        .add(maybeStart, 0);   // maybeStart holds the intro ~0.5s itself
     }
 
     const kick = () => requestAnimationFrame(reveal);
