@@ -66,11 +66,14 @@
     });
   }
 
-  let fontsReady = false, pageRevealed = false, introPlayed = false;
-  function maybeIntro() {
-    if (introPlayed || !fontsReady || !pageRevealed) return;
-    introPlayed = true;
+  let fontsReady = false, pageRevealed = false, started = false;
+  // Fires once — only when the page is revealed AND fonts have settled: plays the
+  // hero intro and builds the scroll-triggered scenes (see initScrollScenes).
+  function maybeStart() {
+    if (started || !fontsReady || !pageRevealed) return;
+    started = true;
     playHeroIntro();
+    initScrollScenes();
   }
 
   function playHeroIntro() {
@@ -116,13 +119,13 @@
       pageRevealed = true;
       if (!pt || reduced || !window.gsap) {
         if (pt) pt.style.display = 'none';
-        maybeIntro();
+        maybeStart();
         return;
       }
       gsap.timeline({ onComplete: () => { pt.style.display = 'none'; } })
         .to(mark, { autoAlpha: 0, scale: 0.7, duration: 0.4, ease: 'power2.in' }, 0)
         .to(pt, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.9, ease: 'power4.inOut' }, 0.1)
-        .add(maybeIntro, 0.5);
+        .add(maybeStart, 0.5);
     }
 
     const kick = () => requestAnimationFrame(reveal);
@@ -224,16 +227,70 @@
     });
   }
 
-  /* ---- boot ---- */
-  function boot() {
-    prepHero();
-    fontsReady = true;
-    maybeIntro();
+  /* ============================================================
+     MORE PRODUCTS — auto-inject the "in development" placeholder.
+     When the More-products grid holds just ONE real product card, append the
+     "✦ IN DEVELOPMENT / More on the way" card as the second cell. This card is
+     intentionally NOT authored in Webflow — it is built here.
+     ============================================================ */
+  function initMoreGrid() {
+    const grid = q('.more_grid');
+    if (!grid) return;
+    const cards = qa('.more-card', grid);        // real product cards already in the grid
+    if (cards.length !== 1) return;              // only augment a single-item grid
+    if (q('.more-card.is-soon', grid)) return;   // never double-inject
+
+    const card = document.createElement('div');
+    card.className = 'more-card is-soon';
+    card.innerHTML =
+      '<span class="more-card_body">' +
+        '<span class="more-card_soon-mark">✦ IN DEVELOPMENT</span>' +
+        '<h3 class="more-card_title more-card_soon-title">More on the way</h3>' +
+        '<p class="more-card_desc">New products are taking shape in the Elevio lab. Watch this space.</p>' +
+      '</span>';
+    grid.appendChild(card);
+
+    // match the neighbouring cards' scroll-reveal (main.js's [data-reveal] pass
+    // has already run by now, so animate this injected one directly)
+    if (window.gsap && window.ScrollTrigger && !reduced) {
+      gsap.fromTo(card, { y: 32, autoAlpha: 0 },
+        { y: 0, autoAlpha: 1, duration: 1, ease: 'power3.out',
+          scrollTrigger: { trigger: card, start: 'top 88%', once: true } });
+    }
+  }
+
+  /* ---- scroll-triggered scenes ----
+     Built once, and only after the reveal + fonts have settled, so the
+     `once:true` triggers can't fire (and self-destruct) during the reveal's
+     layout churn — which is what left the statement rail + glow stuck hidden. */
+  let scenesInited = false;
+  function initScrollScenes() {
+    if (scenesInited) return;
+    scenesInited = true;
     initHeroDashReveal();
     initStatement();
     initDeliver();
     initViz();
     if (window.ScrollTrigger) ScrollTrigger.refresh();
+  }
+
+  /* ---- reveal handshake ----
+     The shared engine (main.js) owns the page reveal: it clears `is-loading`
+     and fires `elevio:revealed` (setting window.__elevioRevealed) once the page
+     is shown — via the homepage preloader, an authored .pt curtain, or its
+     injected fallback curtain. We key the hero intro + scroll scenes off that
+     signal so they fire reliably whether or not THIS page ships its own .pt. */
+  function onRevealed() {
+    prepHero();
+    pageRevealed = true;
+    maybeStart();
+  }
+
+  /* ---- boot ---- */
+  function boot() {
+    prepHero();
+    fontsReady = true;
+    maybeStart();
 
     console.log(
       '%c✦ ELEVIO GROUP %c ElevioSight \n%cWe simulated 320 futures to find yours. Curious how? hello@eleviogroup.com',
@@ -243,7 +300,18 @@
     );
   }
 
-  initPageTransition();
+  initMoreGrid();
+
+  // Only drive our own curtain when THIS page actually ships one (a .pt authored
+  // inside .page-wrapper). Otherwise the engine reveals us — main.js injects its
+  // fallback curtain as a direct child of <body>, and we must NOT fight it; we
+  // just listen for its signal.
+  if (document.querySelector('.page-wrapper > .pt')) initPageTransition();
+  if (window.__elevioRevealed) onRevealed();
+  else document.addEventListener('elevio:revealed', onRevealed, { once: true });
+  // failsafe: never leave the page hidden if a reveal signal never arrives
+  setTimeout(() => { document.documentElement.classList.remove('is-loading'); onRevealed(); }, 2200);
+
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(boot);
   else boot();
 })();
