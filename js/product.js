@@ -32,8 +32,19 @@
     return words.map((w, i) => {
       const mask = document.createElement('span');
       mask.className = 'hl';
+      // set the mask styles inline too — the .hl/.hl_in CSS isn't guaranteed to
+      // be present (e.g. missing on the Webflow product template), and transforms
+      // are silently ignored on display:inline elements, so the words wouldn't
+      // move. Inline styles make the reveal work regardless of the stylesheet.
+      mask.style.display = 'inline-block';
+      mask.style.overflow = 'hidden';
+      mask.style.verticalAlign = 'top';
+      mask.style.paddingBottom = '0.12em';
+      mask.style.marginBottom = '-0.12em';
       const inner = document.createElement('span');
       inner.className = 'hl_in';
+      inner.style.display = 'inline-block';
+      inner.style.willChange = 'transform';
       inner.textContent = w;
       mask.appendChild(inner);
       el.appendChild(mask);
