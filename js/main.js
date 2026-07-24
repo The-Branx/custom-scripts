@@ -154,6 +154,63 @@ function initGlobalReveal() {
   setTimeout(reveal, 1800);   // failsafe
 }
 
+// Global exit curtain — plays on EVERY page just before an internal navigation,
+// regardless of whether the page authored a .pt (homepage, style guide and any
+// future client page included). Reuses an existing .pt if present, otherwise
+// injects the same inline-styled curtain as initGlobalReveal so there is no CSS
+// dependency. The wipe fills bottom → top (clip-path top inset 100% → 0%),
+// mirroring the entry lift, then navigates. Owning exit here keeps the page
+// scripts free of their own copies. No-op under reduced motion / no gsap.
+function initGlobalExit() {
+  if (prefersReduced || !window.gsap) return;
+
+  let pt = null, mark = null;
+  const ensureCurtain = () => {
+    if (pt) return;
+    pt = $('.pt');
+    if (pt) { mark = $('.pt_mark', pt); return; }
+    pt = document.createElement('div');
+    pt.className = 'pt';
+    pt.setAttribute('aria-hidden', 'true');
+    Object.assign(pt.style, {
+      position: 'fixed', inset: '0', zIndex: '998',
+      display: 'grid', placeItems: 'center',
+      background: 'var(--ink, #141517)', willChange: 'clip-path'
+    });
+    mark = document.createElement('span');
+    mark.className = 'pt_mark';
+    mark.innerHTML = '<img src="' + REVEAL_MARK + '" alt="" width="56" height="55" style="width:3.5rem;height:auto">';
+    pt.appendChild(mark);
+    document.body.appendChild(pt);
+  };
+
+  let leaving = false;
+  document.addEventListener('click', e => {
+    if (leaving) { e.preventDefault(); return; }   // curtain already dropping
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest('a[href]');
+    if (!a) return;
+    const href = a.getAttribute('href');
+    if (!href || href.startsWith('#') || a.target === '_blank' || a.hasAttribute('download')) return;
+    let url;
+    try { url = new URL(a.href, location.href); } catch { return; }
+    if (url.origin !== location.origin) return;        // external link
+    if (url.pathname === location.pathname) return;     // same page (hash / self)
+
+    e.preventDefault();
+    leaving = true;
+    ensureCurtain();
+    const dest = a.href;
+    gsap.set(pt, { display: 'grid', clipPath: 'inset(100% 0% 0% 0%)' });
+    const tl = gsap.timeline({ onComplete: () => { window.location.href = dest; } })
+      .to(pt, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.6, ease: 'power4.inOut' });
+    if (mark) {
+      gsap.set(mark, { autoAlpha: 0, scale: 0.7, rotation: -40 });
+      tl.to(mark, { autoAlpha: 1, scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(1.6)' }, 0.12);
+    }
+  });
+}
+
 function initPreloader() {
   const pre   = $('.preloader');
   const veil  = $('.loadveil');
@@ -1169,6 +1226,7 @@ function initSubscribe() {
 
 function init() {
   initPreloader();
+  initGlobalExit();
   initCursor();
   initNav();
   initMobileMenu();

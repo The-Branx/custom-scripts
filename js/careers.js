@@ -198,26 +198,7 @@
     else window.addEventListener('load', kick, { once: true });
     setTimeout(reveal, 1800); /* failsafe */
 
-    if (!pt || reduced || !window.gsap) return;
-
-    document.addEventListener('click', e => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = e.target.closest('a[href]');
-      if (!a) return;
-      const href = a.getAttribute('href');
-      if (!href || href.startsWith('#') || a.target === '_blank' || a.hasAttribute('download')) return;
-      let url;
-      try { url = new URL(a.href, location.href); } catch { return; }
-      if (url.origin !== location.origin) return;
-      if (url.pathname === location.pathname) return;
-
-      e.preventDefault();
-      gsap.set(pt,   { display: 'grid', clipPath: 'inset(100% 0% 0% 0%)' });
-      gsap.set(mark, { autoAlpha: 0, scale: 0.7, rotation: -40 });
-      gsap.timeline({ onComplete: () => { window.location.href = a.href; } })
-        .to(pt,   { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.6, ease: 'power4.inOut' })
-        .to(mark, { autoAlpha: 1, scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(1.6)' }, 0.12);
-    });
+    /* exit curtain is handled globally in main.js (initGlobalExit) */
   }
 
   /* ---- boot ---- */
