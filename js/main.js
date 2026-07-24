@@ -157,30 +157,30 @@ function initGlobalReveal() {
 // Global exit curtain — plays on EVERY page just before an internal navigation,
 // regardless of whether the page authored a .pt (homepage, style guide and any
 // future client page included). Reuses an existing .pt if present, otherwise
-// injects the same inline-styled curtain as initGlobalReveal so there is no CSS
-// dependency. The wipe fills bottom → top (clip-path top inset 100% → 0%),
-// mirroring the entry lift, then navigates. Owning exit here keeps the page
-// scripts free of their own copies. No-op under reduced motion / no gsap.
+// injects a bare inline-styled panel (no CSS dependency). The wipe is a plain
+// ink fill bottom → top (clip-path top inset 100% → 0%) — no mark, so it stays
+// fast — then navigates. Owning exit here keeps the page scripts free of their
+// own copies. No-op under reduced motion / no gsap.
 function initGlobalExit() {
   if (prefersReduced || !window.gsap) return;
 
-  let pt = null, mark = null;
+  let pt = null;
   const ensureCurtain = () => {
     if (pt) return;
     pt = $('.pt');
-    if (pt) { mark = $('.pt_mark', pt); return; }
+    if (pt) {
+      // reused an authored curtain — hide its mark so the exit is a plain fill
+      const m = $('.pt_mark', pt);
+      if (m) gsap.set(m, { autoAlpha: 0 });
+      return;
+    }
     pt = document.createElement('div');
     pt.className = 'pt';
     pt.setAttribute('aria-hidden', 'true');
     Object.assign(pt.style, {
       position: 'fixed', inset: '0', zIndex: '998',
-      display: 'grid', placeItems: 'center',
       background: 'var(--ink, #141517)', willChange: 'clip-path'
     });
-    mark = document.createElement('span');
-    mark.className = 'pt_mark';
-    mark.innerHTML = '<img src="' + REVEAL_MARK + '" alt="" width="56" height="55" style="width:3.5rem;height:auto">';
-    pt.appendChild(mark);
     document.body.appendChild(pt);
   };
 
@@ -201,13 +201,21 @@ function initGlobalExit() {
     leaving = true;
     ensureCurtain();
     const dest = a.href;
-    gsap.set(pt, { display: 'grid', clipPath: 'inset(100% 0% 0% 0%)' });
-    const tl = gsap.timeline({ onComplete: () => { window.location.href = dest; } })
-      .to(pt, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.6, ease: 'power4.inOut' });
-    if (mark) {
-      gsap.set(mark, { autoAlpha: 0, scale: 0.7, rotation: -40 });
-      tl.to(mark, { autoAlpha: 1, scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(1.6)' }, 0.12);
-    }
+    gsap.set(pt, { display: 'block', clipPath: 'inset(100% 0% 0% 0%)' });
+    gsap.timeline({ onComplete: () => { window.location.href = dest; } })
+      .to(pt, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.45, ease: 'power4.inOut' });
+  });
+
+  // Back/forward cache restore: the browser snapshots the page mid-exit (curtain
+  // down, `leaving` still true → clicks blocked). On a bfcache restore `load`
+  // never re-fires, so nothing lifts the curtain — the page looks frozen. Reset
+  // it here: re-enable navigation, clear any loading lock, hide the curtain.
+  window.addEventListener('pageshow', e => {
+    if (!e.persisted) return;
+    leaving = false;
+    document.documentElement.classList.remove('is-loading');
+    const cur = pt || $('.pt');
+    if (cur) { gsap.killTweensOf(cur); cur.style.display = 'none'; }
   });
 }
 
