@@ -13,11 +13,6 @@ const $$ = (s, c = document) => [...c.querySelectorAll(s)];
 const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isFinePointer  = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-const windowLoaded = new Promise(res => {
-  if (document.readyState === 'complete') res();
-  else window.addEventListener('load', res, { once: true });
-});
-
 // Signals that the preloader is done and the page is being revealed. Sub-page
 // hero intros (e.g. service.js) hook this to time their entrance. Fires once.
 function signalRevealed() {
@@ -260,7 +255,12 @@ function initPreloader() {
     });
   });
 
-  Promise.all([counting, windowLoaded]).then(() => {
+  // Reveal as soon as the counter finishes — do NOT gate on window.load. Waiting
+  // for full load (all JS + images) pushed the reveal to ~5s on throttled mobile,
+  // and since the hero copy is the LCP element (hidden behind the curtain until
+  // this fires) that tanked LCP/PageSpeed. The 1.7s counter is enough cover for
+  // the critical hero paint; remaining assets stream in behind the revealed hero.
+  counting.then(() => {
     spin.kill();
 
     // freeze hero/nav start states, then drop the loading class
