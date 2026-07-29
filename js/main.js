@@ -245,7 +245,7 @@ function initPreloader() {
   const counting = new Promise(res => {
     gsap.to(progress, {
       v: 100,
-      duration: 1.7,
+      duration: 0.7,
       ease: 'power2.inOut',
       onUpdate: () => {
         count.textContent = String(Math.round(progress.v)).padStart(2, '0');
@@ -255,11 +255,10 @@ function initPreloader() {
     });
   });
 
-  // Reveal as soon as the counter finishes — do NOT gate on window.load. Waiting
-  // for full load (all JS + images) pushed the reveal to ~5s on throttled mobile,
-  // and since the hero copy is the LCP element (hidden behind the curtain until
-  // this fires) that tanked LCP/PageSpeed. The 1.7s counter is enough cover for
-  // the critical hero paint; remaining assets stream in behind the revealed hero.
+  // The homepage LCP is the hero copy, hidden behind this curtain until the exit
+  // plays — so the reveal timing IS the LCP. Reveal right after the counter (which
+  // is trimmed to 0.7s) and don't gate on window.load (it fires well before the
+  // counter anyway). Exit durations below are also shortened to cut mobile LCP.
   counting.then(() => {
     spin.kill();
 
@@ -279,11 +278,11 @@ function initPreloader() {
     const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
     // exit mirrors the entrance: word lines sink back into their masks,
     // and the panel only moves once the center content is fully gone
-    tl.to(mark, { rotation: '+=200', scale: 0, duration: 0.55, ease: 'back.in(1.6)' })
-      .to('.pw_in', { y: '112%', duration: 0.55, ease: 'power2.in', stagger: { each: 0.06, from: 'end' } }, '<')
-      .to('.preloader_meta, .preloader_bar', { autoAlpha: 0, duration: 0.3 }, '<')
-      .to(pre, { yPercent: -100, duration: 1, ease: 'power4.inOut' }, '+=0.02')
-      .to(veil, { yPercent: -100, duration: 1, ease: 'power4.inOut' }, '<0.12')
+    tl.to(mark, { rotation: '+=200', scale: 0, duration: 0.4, ease: 'back.in(1.6)' })
+      .to('.pw_in', { y: '112%', duration: 0.4, ease: 'power2.in', stagger: { each: 0.05, from: 'end' } }, '<')
+      .to('.preloader_meta, .preloader_bar', { autoAlpha: 0, duration: 0.25 }, '<')
+      .to(pre, { yPercent: -100, duration: 0.7, ease: 'power4.inOut' }, '+=0.02')
+      .to(veil, { yPercent: -100, duration: 0.7, ease: 'power4.inOut' }, '<0.12')
       .set([pre, veil], { display: 'none' })
       .to('.hero_kick', { scale: 1, duration: 1.7, ease: 'expo.out' }, 0.7)
       .to('.hline_in', { yPercent: 0, duration: 1.15, ease: 'power4.out', stagger: 0.13 }, 0.85)
