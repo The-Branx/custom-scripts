@@ -545,13 +545,17 @@ function initSilkShader(canvasSel, sectionSel) {
   // Render below native res — a soft ambient gradient shader doesn't need full
   // DPR, and this cuts per-frame GPU/main-thread cost ~2-3x on slow mobile (a
   // top cause of the Lighthouse TBT blow-up). Barely perceptible on a blur field.
-  const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
-  const SCALE = 0.7;
+  // Cap the shader's backing resolution to an absolute width, so large desktop
+  // viewports don't multiply the per-frame cost. It's a soft gradient field, so
+  // upscaling to full size is invisible — but it keeps every frame cheap on slow
+  // CPUs (the residual desktop Total Blocking Time). Longest edge ~800px.
+  const MAXW = 800;
   let W = 0, H = 0;
   function resize() {
     const r = section.getBoundingClientRect();
-    W = Math.max(1, Math.floor(r.width * DPR * SCALE));
-    H = Math.max(1, Math.floor(r.height * DPR * SCALE));
+    const s = Math.min(1, MAXW / Math.max(r.width, 1));
+    W = Math.max(1, Math.floor(r.width * s));
+    H = Math.max(1, Math.floor(r.height * s));
     canvas.width = W; canvas.height = H;
     gl.viewport(0, 0, W, H);
   }
