@@ -542,9 +542,11 @@ function initSilkShader(canvasSel, sectionSel) {
   const U = n => gl.getUniformLocation(prog, n);
   const uRes = U('uRes'), uTime = U('uTime'), uMouse = U('uMouse'), uHover = U('uHover');
 
-  // render at native res for crisp detail
-  const DPR = Math.min(window.devicePixelRatio || 1, 1.75);
-  const SCALE = 1.0;
+  // Render below native res — a soft ambient gradient shader doesn't need full
+  // DPR, and this cuts per-frame GPU/main-thread cost ~2-3x on slow mobile (a
+  // top cause of the Lighthouse TBT blow-up). Barely perceptible on a blur field.
+  const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  const SCALE = 0.7;
   let W = 0, H = 0;
   function resize() {
     const r = section.getBoundingClientRect();
@@ -589,14 +591,20 @@ function initSilkShader(canvasSel, sectionSel) {
     return;
   }
 
-  function frame() {
-    const rect = section.getBoundingClientRect();
-    if (rect.bottom > 0 && rect.top < window.innerHeight) {
-      draw((performance.now() - start) / 1000, true);
-    }
-    requestAnimationFrame(frame);
+  // Cap to ~30fps and only run while the hero is on-screen. A perpetual 60fps
+  // rAF at full res is what pins the main thread busy (huge TBT) on slow mobile;
+  // stopping it off-screen + halving the frame rate lets the page reach idle.
+  let rafId = null, lastDraw = 0;
+  function frame(now) {
+    rafId = requestAnimationFrame(frame);
+    if (now - lastDraw < 33) return;   // ~30fps
+    lastDraw = now;
+    draw((performance.now() - start) / 1000, true);
   }
-  frame();
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting) { if (rafId === null) { lastDraw = 0; rafId = requestAnimationFrame(frame); } }
+    else if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+  }).observe(section);
 }
 
 /* ============================================================
@@ -667,13 +675,20 @@ function initMarquee() {
   let wrapFn = gsap.utils.wrap(-group.offsetWidth, 0);
   window.addEventListener('resize', () => { wrapFn = gsap.utils.wrap(-group.offsetWidth, 0); });
 
-  gsap.ticker.add((time, deltaMS) => {
+  const tick = (time, deltaMS) => {
     const dt = Math.min(deltaMS, 64) / 1000;
     dir += (targetDir - dir) * 0.055;
     boost *= 0.95;
     x = wrapFn(x + dir * BASE * (1 + boost) * dt);
     gsap.set(track, { x });
-  });
+  };
+  // Only tick while the marquee is on-screen so GSAP's ticker can idle otherwise
+  // (this ran every frame forever, keeping the main thread from ever settling).
+  let running = false;
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !running) { gsap.ticker.add(tick); running = true; }
+    else if (!e.isIntersecting && running) { gsap.ticker.remove(tick); running = false; }
+  }, { rootMargin: '150px' }).observe(track);
 }
 
 function initSynapse() {
@@ -681,7 +696,7 @@ function initSynapse() {
   const canvas = $('.pulse_canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
   // neuron / connection colours — white plus the two pinks
   const COLORS = [
@@ -966,9 +981,7 @@ function initSynapse() {
     return;
   }
 
-  gsap.ticker.add((time, deltaMS) => {
-    const rect = section.getBoundingClientRect();
-    if (rect.bottom < 0 || rect.top > window.innerHeight) return;
+  const tick = (time, deltaMS) => {
     const dt = Math.min(deltaMS, 64) / 1000;
 
     // spontaneous firings — sparse, so the network fires now and then
@@ -979,7 +992,15 @@ function initSynapse() {
     }
 
     render(time, dt);
-  });
+  };
+  // Add/remove the ticker on viewport entry so it is fully idle off-screen.
+  // Before, it early-returned when off-screen but the ticker still fired every
+  // frame forever — keeping GSAP's rAF alive and the main thread never settling.
+  let running = false;
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !running) { gsap.ticker.add(tick); running = true; }
+    else if (!e.isIntersecting && running) { gsap.ticker.remove(tick); running = false; }
+  }, { rootMargin: '100px' }).observe(section);
 }
 
 /* ============================================================
