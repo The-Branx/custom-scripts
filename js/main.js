@@ -37,6 +37,9 @@ function splitLines(el) {
   // the final render in every browser.
   el.textContent = text;
   const node = el.firstChild;
+  // width of the column while it still holds plain text — read it now, before
+  // any nowrap child can push the element's min-content size around
+  const columnW = el.clientWidth;
   const range = document.createRange();
   const threshold = (parseFloat(getComputedStyle(el).lineHeight) ||
                      parseFloat(getComputedStyle(el).fontSize) * 1.2) * 0.5;
@@ -76,18 +79,64 @@ function splitLines(el) {
   });
 
   el.innerHTML = '';
-  const inners = lines.map(toks => {
+  const paint = toks => text.slice(toks[0][0], toks[toks.length - 1][1]);
+  const addLine = () => {
     const outer = document.createElement('span');
     outer.className = 'sl-line';
     const inner = document.createElement('span');
     inner.className = 'sl-inner';
-    // slice the original string so spacing and hyphens survive verbatim — a
-    // join(' ') would insert a stray space at a mid-word break
-    inner.textContent = text.slice(toks[0][0], toks[toks.length - 1][1]);
     outer.appendChild(inner);
     el.appendChild(outer);
     return inner;
+  };
+  const inners = lines.map(toks => {
+    const inner = addLine();
+    // slice the original string so spacing and hyphens survive verbatim — a
+    // join(' ') would insert a stray space at a mid-word break
+    inner.textContent = paint(toks);
+    return inner;
   });
+
+  // FIT PASS — the grouping above is only as good as the metrics at the instant
+  // it was measured. A webfont that swaps in after `document.fonts.ready` has
+  // already resolved (iOS Safari does this readily) makes every glyph a few
+  // percent wider than the plain text we measured, so a line that "fitted" no
+  // longer does — and `.sl-inner` is `white-space: nowrap`, so it shoots out of
+  // the column instead of re-wrapping.
+  //
+  // When that happens the whole grouping is stale, not just one line, so re-flow
+  // from scratch against what actually renders: fill a line with tokens until
+  // one no longer fits, then start the next — the same greedy pass a text engine
+  // makes, so words land where plain text would have put them. Repairing line by
+  // line instead would cascade (every word pushed down lengthens the next line)
+  // and cost far more measurements than there are words.
+  const fitRange = document.createRange();
+  const widthOf = n2 => { fitRange.selectNodeContents(n2); return fitRange.getBoundingClientRect().width; };
+  const limit = columnW + 0.5;
+
+  if (inners.some(inner => widthOf(inner) > limit)) {
+    const probe = inners[0];
+    const reflowed = [];
+    let cur = null;
+    tokens.forEach(tok => {
+      if (cur) {
+        probe.textContent = paint(cur.concat([tok]));
+        if (widthOf(probe) <= limit) { cur.push(tok); return; }
+      }
+      cur = [tok];
+      reflowed.push(cur);
+    });
+
+    el.innerHTML = '';
+    inners.length = 0;
+    reflowed.forEach(toks => {
+      const inner = addLine();
+      inner.textContent = paint(toks);
+      // a lone token wider than the column has nowhere to go — let that one wrap
+      if (toks.length === 1 && widthOf(inner) > limit) inner.style.whiteSpace = 'normal';
+      inners.push(inner);
+    });
+  }
   return inners;
 }
 
@@ -109,18 +158,43 @@ function initSplitHeadings() {
     });
   });
 
+  const resplit = els => {
+    els.forEach(el => {
+      if (!el.dataset.slText) return;
+      el.textContent = el.dataset.slText;   // reset, then re-wrap at the new width
+      splitLines(el);                        // new inners default to visible
+    });
+    if (els.length && window.ScrollTrigger) ScrollTrigger.refresh();
+  };
+
+  // does any masked line no longer fit the column it sits in?
+  const overflowing = el => {
+    const r = document.createRange();
+    return $$('.sl-inner', el).some(inner => {
+      if (getComputedStyle(inner).whiteSpace === 'normal') return false;  // already allowed to wrap
+      r.selectNodeContents(inner);
+      return r.getBoundingClientRect().width > inner.parentElement.clientWidth + 0.5;
+    });
+  };
+
   let resizeTimer;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      $$('.split-lines').forEach(el => {
-        if (!el.dataset.slText) return;
-        el.textContent = el.dataset.slText;   // reset, then re-wrap at the new width
-        splitLines(el);                        // new inners default to visible
-      });
-      if (window.ScrollTrigger) ScrollTrigger.refresh();
-    }, 200);
+    resizeTimer = setTimeout(() => resplit($$('.split-lines')), 200);
   });
+
+  // `document.fonts.ready` resolves once the faces pending AT THAT MOMENT are
+  // done — a face the layout only asks for later still lands after it, and every
+  // line was then measured against the fallback's narrower glyphs. Re-measure
+  // when that happens, but only for headings the swap actually broke: a re-split
+  // builds fresh inners that default to visible, so doing it unconditionally
+  // would drop the entrance animation on any page where a font loads late.
+  // A frame's wait lets the swap reach layout before we read from it.
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener('loadingdone', () => requestAnimationFrame(() => {
+      resplit($$('.split-lines').filter(overflowing));
+    }));
+  }
 }
 
 /* ============================================================
