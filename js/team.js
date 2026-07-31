@@ -205,13 +205,20 @@
      it. `pointer-events` is granted only while open — the bio covers
      the whole card at `inset: 0`, so leaving it clickable when it is
      invisible would swallow page swipes into its own scroll.
+
+     The neutralising rules carry `:not(.is-bio-open)` to outweigh the
+     authored `.team-card:hover` ones rather than merely tie with them:
+     those live in the Global-styles embed inside <body>, so on equal
+     specificity they'd win on document order and the sticky hover would
+     hold the bio open forever. Same reason this <style> goes at the end
+     of <body> instead of into <head>.
      ============================================================ */
   const BIO_MQ  = '(max-width: 767px)';
   const BIO_CSS = `
 @media ${BIO_MQ} {
-  .team-card:hover .team-card_bio   { opacity: 0; }
-  .team-card:hover .team-card_label { opacity: 1; transform: none; }
-  .team-card:hover .team-card_photo { transform: scale(1.01); filter: none; }
+  .team-card:not(.is-bio-open):hover .team-card_bio   { opacity: 0; }
+  .team-card:not(.is-bio-open):hover .team-card_label { opacity: 1; transform: none; }
+  .team-card:not(.is-bio-open):hover .team-card_photo { transform: scale(1.01); filter: none; }
   .team-card.is-bio-tappable        { cursor: pointer; }
   .team-card.is-bio-open .team-card_bio   { opacity: 1; pointer-events: auto; }
   .team-card.is-bio-open .team-card_label { opacity: 0; transform: translateY(0.75rem); }
@@ -224,7 +231,7 @@
 
     const style = document.createElement('style');
     style.textContent = BIO_CSS;
-    document.head.appendChild(style);
+    (document.body || document.head).appendChild(style);
 
     const mq = window.matchMedia(BIO_MQ);
 
