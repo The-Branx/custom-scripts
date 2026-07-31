@@ -4,7 +4,8 @@
    (nav, cursor, magnetic, [data-reveal] fade-ups, split-lines, CTA
    shader, subscribe form). Owns: hero split-word entrance, photo mosaic
    collage reveal, scroll-triggered card clipPath stagger, hover bio
-   overlays, floating-tile parallax, and page-transition curtain.
+   overlays (tap-to-toggle at 767px and below), floating-tile parallax,
+   and page-transition curtain.
    ============================================================ */
 
 (() => {
@@ -193,6 +194,89 @@
   }
 
   /* ============================================================
+     MOBILE BIO TOGGLE — at 767px and below there is no hover to
+     reveal the bio, so the card itself becomes the control: tap opens
+     it, tap again closes it. The open state mirrors exactly what
+     :hover does on desktop (bio in, label out, photo dimmed).
+
+     The hover rules are neutralised at this width on purpose: touch
+     browsers leave a sticky :hover on the last-tapped element, which
+     would otherwise keep a card looking open after the toggle closed
+     it. `pointer-events` is granted only while open — the bio covers
+     the whole card at `inset: 0`, so leaving it clickable when it is
+     invisible would swallow page swipes into its own scroll.
+     ============================================================ */
+  const BIO_MQ  = '(max-width: 767px)';
+  const BIO_CSS = `
+@media ${BIO_MQ} {
+  .team-card:hover .team-card_bio   { opacity: 0; }
+  .team-card:hover .team-card_label { opacity: 1; transform: none; }
+  .team-card:hover .team-card_photo { transform: scale(1.01); filter: none; }
+  .team-card.is-bio-tappable        { cursor: pointer; }
+  .team-card.is-bio-open .team-card_bio   { opacity: 1; pointer-events: auto; }
+  .team-card.is-bio-open .team-card_label { opacity: 0; transform: translateY(0.75rem); }
+  .team-card.is-bio-open .team-card_photo { transform: scale(1.06); filter: brightness(0.6); }
+}`;
+
+  function initBioToggle() {
+    const cards = qa('.team-card').filter(c => q('.team-card_bio', c));
+    if (!cards.length) return;
+
+    const style = document.createElement('style');
+    style.textContent = BIO_CSS;
+    document.head.appendChild(style);
+
+    const mq = window.matchMedia(BIO_MQ);
+
+    function setOpen(card, open) {
+      card.classList.toggle('is-bio-open', open);
+      card.setAttribute('aria-expanded', open ? 'true' : 'false');
+      // a reopened card should start at the top of the text, not where
+      // the reader left off last time
+      if (!open) {
+        const p = q('.team-card_bio p', card);
+        if (p) p.scrollTop = 0;
+      }
+    }
+    const toggle = card => setOpen(card, !card.classList.contains('is-bio-open'));
+
+    function onClick(e) { toggle(e.currentTarget); }
+    function onKeydown(e) {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      e.preventDefault();               // Space would scroll the page
+      toggle(e.currentTarget);
+    }
+
+    function apply() {
+      cards.forEach(card => {
+        if (mq.matches) {
+          if (card.dataset.bioTap) return;          // already wired
+          card.dataset.bioTap = '1';
+          card.classList.add('is-bio-tappable');
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('aria-expanded', 'false');
+          card.addEventListener('click', onClick);
+          card.addEventListener('keydown', onKeydown);
+        } else {
+          if (!card.dataset.bioTap) return;         // already unwired
+          delete card.dataset.bioTap;
+          setOpen(card, false);                     // don't leave one stuck open
+          card.classList.remove('is-bio-tappable');
+          card.removeAttribute('role');
+          card.removeAttribute('tabindex');
+          card.removeAttribute('aria-expanded');
+          card.removeEventListener('click', onClick);
+          card.removeEventListener('keydown', onKeydown);
+        }
+      });
+    }
+
+    apply();
+    mq.addEventListener('change', apply);
+  }
+
+  /* ============================================================
      JOIN BAND — headline + button sweep in on scroll
      ============================================================ */
   function initJoinBand() {
@@ -254,6 +338,7 @@
     maybeIntro();
     initCardReveals();
     initCardHovers();
+    initBioToggle();
     initMosaicParallax();
     initJoinBand();
     if (window.ScrollTrigger) ScrollTrigger.refresh();
