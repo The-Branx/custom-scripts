@@ -27,7 +27,6 @@ function signalRevealed() {
 
 function splitLines(el) {
   const text = el.textContent.trim().replace(/\s+/g, ' ');
-  const words = text.split(' ');
 
   // Measure line breaks from the REAL text flow, not from inline-block word
   // boxes. Wrapping inline-block spans measures the inter-word whitespace and
@@ -42,27 +41,49 @@ function splitLines(el) {
   const threshold = (parseFloat(getComputedStyle(el).lineHeight) ||
                      parseFloat(getComputedStyle(el).fontSize) * 1.2) * 0.5;
 
+  // Tokenise on every break opportunity the browser has, not just spaces — it
+  // also breaks right after a hyphen or slash. Measuring whole space-delimited
+  // words puts a word the browser split mid-way ("data-driven" → "data-" +
+  // "driven") entirely on the line where it starts, so the rebuilt line ends up
+  // wider than the container — and `.sl-inner` is `white-space: nowrap`, so it
+  // can't wrap back and overflows instead. Narrow viewports hit this constantly
+  // because the statement font-size clamp() bottoms out at 1.5rem while the
+  // column keeps shrinking. Extra break points are harmless: if the browser
+  // didn't break there, both tokens measure the same top and rejoin the line.
+  const BREAK_AFTER = '-–—/';
+  const tokens = [];
+  for (let i = 0; i < text.length;) {
+    if (text[i] === ' ') { i++; continue; }
+    let j = i;
+    while (j < text.length && text[j] !== ' ') {
+      j++;
+      if (BREAK_AFTER.includes(text[j - 1])) break;
+    }
+    tokens.push([i, j]);
+    i = j;
+  }
+
   const lines = [];
-  let searchFrom = 0, lastTop = null, line = null;
-  words.forEach(w => {
-    const start = text.indexOf(w, searchFrom);
-    searchFrom = start + w.length;
-    range.setStart(node, start);
-    range.setEnd(node, searchFrom);
+  let lastTop = null, line = null;
+  tokens.forEach(tok => {
+    range.setStart(node, tok[0]);
+    range.setEnd(node, tok[1]);
     const top = range.getBoundingClientRect().top;
     if (lastTop === null || Math.abs(top - lastTop) > threshold) {
       line = []; lines.push(line); lastTop = top;
     }
-    line.push(w);
+    line.push(tok);
   });
 
   el.innerHTML = '';
-  const inners = lines.map(ws => {
+  const inners = lines.map(toks => {
     const outer = document.createElement('span');
     outer.className = 'sl-line';
     const inner = document.createElement('span');
     inner.className = 'sl-inner';
-    inner.textContent = ws.join(' ');
+    // slice the original string so spacing and hyphens survive verbatim — a
+    // join(' ') would insert a stray space at a mid-word break
+    inner.textContent = text.slice(toks[0][0], toks[toks.length - 1][1]);
     outer.appendChild(inner);
     el.appendChild(outer);
     return inner;
